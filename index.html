@@ -20727,7 +20727,7 @@ async function readPptx(buf){
   // 표지: 첫 장에서 가장 큰 글씨
   if(slides[0]){ const big = slides[0].slice().sort((a,b)=>b.size-a.size)[0]; if(big) out.name = big.lines.join(" ").replace(/\s+/g," ").trim(); }
   // 개요로 볼 슬라이드: 제목에 이런 말이 있으면 그 슬라이드 제목 그대로 섹션을 만든다 (예: "경험마케팅 방향성")
-  const OVERVIEW = /배경|필요성|현황|개요|방향성|방향|과제|인사이트|목적|목표|역할|컨셉|콘셉트|전략|전개|확산|일정|기간|background|overview|insight|objective|goal|kpi|concept|big\s*idea|strategy|schedule|timeline/i;
+  const OVERVIEW = /방향성|방향|컨셉|콘셉트|concept|big\s*idea/i;   // 개요에는 방향성·컨셉 슬라이드만 넣는다
   const SKIP = /운영 현황|리스크|예산|인력|목차|contents|agenda|appendix|감사합니다|thank/i;
   const fallback = [];
   slides.forEach((shapes,i)=>{
@@ -20742,7 +20742,7 @@ async function readPptx(buf){
     const body = slideBody(shapes.filter(s=>s!==top && (!s.hasPos || (s.y>=0.3*EMU && s.y<7.4*EMU))));
     if(!SKIP.test(title) && body.length){
       if(OVERVIEW.test(title) && Object.keys(out.sections).length<8){ let k=title, n=2; while(out.sections[k]) k=title+" ("+(n++)+")"; out.sections[k] = body.join("\n"); }
-      if(fallback.length<4) fallback.push([title, body.slice(0,6).join("\n")]);
+      if(fallback.length<2) fallback.push([title, body.slice(0,6).join("\n")]);
     }
     const m = title.match(/^\s*\d+-\d+\s+(\S+)/); if(m) out.spaces.push(m[1]);
   });
