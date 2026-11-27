@@ -281,12 +281,26 @@ body.dragging .drop{border-color:var(--brand,#6b4de6);background:var(--brand-tin
 
 .ver{display:inline-flex;align-items:center;gap:6px;margin-left:8px;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);font-size:12px;font-weight:700;letter-spacing:0;vertical-align:middle}
 .ver-note{font-weight:500;opacity:.85}
+
+/* 칸 미리보기·다음 할 일 */
+.slot{position:relative}
+.slot.next{border-color:var(--brand,#1a49e6);border-style:solid;box-shadow:0 0 0 3px rgba(26,73,230,.12)}
+.next-tag{position:absolute;top:-10px;right:10px;background:var(--brand,#1a49e6);color:#fff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px}
+.pv{border-top:1px dashed #ddd;padding-top:8px;font-size:12px;line-height:1.5;color:#444}
+.pv-h{font-weight:700;color:#222;margin-bottom:2px}
+.pv-l{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pv-m{color:#888}
+.pv.warn,.pv .pv.warn{border-top:0;padding:6px 8px;margin-top:6px;background:#fff6e5;border-radius:6px;color:#9a5b00;white-space:normal}
+.pv-thumbs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px;align-items:center}
+.pv-thumbs img{width:44px;height:44px;object-fit:cover;border-radius:4px}
+.pv-thumbs span{font-size:11px;color:#666}
+.pfmap .hint,.slot .hint{font-size:12px;line-height:1.5}
 </style>
 </head>
 <body data-mode="word">
 <script>
 // ===== 버전: 고칠 때마다 0.01씩 올리고 날짜를 바꾼다 =====
-const APP_VERSION = "1.02";
+const APP_VERSION = "1.03";
 const APP_UPDATED = "2026.11.27";
 </script>
 <div class="hero">
@@ -21019,6 +21033,18 @@ function render(){
       img:  S.photos.length ? ["ok", `✓ ${S.photos.length}장`+(unP?` · 공간 연결 안 됨 ${unP}`:"")] : ["", "파일 이름 앞에 공간 이름을 붙이면 자동 연결 (예: 강남_01.jpg)"],
       xlsx: S.perf.length ? ["ok", `✓ ${S.perf.length}줄`] : ["", "엑셀 표를 그대로 넣으면 됩니다. 열 이름이 달라도 돼요"] };
     const keys = ["pptx","docx","img","xlsx"].filter(k=>show[k]);
+    const nextKey = keys.find(k=>!st[k][0]);   // 아직 안 채운 첫 칸 = 다음 할 일
+    // 칸 안 미리보기: 넣은 자료가 어떻게 들어갔는지 바로 보여준다
+    const pv = k => {
+      if(k==="pptx" && S.proposalLoaded){ const ov=S.items.find(i=>i.key==="overview"); const lines=(ov?ov.blocks:[]).flatMap(b=>b.text.split("\n")).filter(Boolean);
+        return lines.length ? `<div class="pv"><div class="pv-h">캠페인 개요 미리보기</div>${lines.slice(0,5).map(l=>`<div class="pv-l">${esc(l)}</div>`).join("")}${lines.length>5?`<div class="pv-m">… 외 ${lines.length-5}줄 (3번에서 확인·수정)</div>`:""}</div>`
+                            : `<div class="pv warn">개요로 쓸 슬라이드(방향성·컨셉)를 찾지 못했어요. 3번 '캠페인 개요'에 직접 써 주세요</div>`; }
+      if(k==="docx" && S.reactions.length){ const by=outSpaces("rx").map(sp=>[sp.name, S.reactions.filter(r=>r.space===sp.id).length]).filter(x=>x[1]);
+        return `<div class="pv"><div class="pv-h">공간별 반응</div>${by.map(([n,c])=>`<div class="pv-l">${esc(n)} <b>${c}건</b></div>`).join("")}${unR?`<div class="pv warn">공간 미지정 ${unR}건 — 아래 '연결 안 됨'에서 공간을 골라 주세요</div>`:""}</div>`; }
+      if(k==="img" && S.photos.length){ const by=outSpaces("photo").map(sp=>[sp.name, S.photos.filter(p=>p.space===sp.id).length]).filter(x=>x[1]);
+        return `<div class="pv"><div class="pv-thumbs">${S.photos.slice(0,8).map(p=>`<img src="${PHOTO[p.id]||""}" alt="">`).join("")}${S.photos.length>8?`<span>+${S.photos.length-8}</span>`:""}</div>${by.map(([n,c])=>`<div class="pv-l">${esc(n)} <b>${c}장</b></div>`).join("")}${unP?`<div class="pv warn">공간 미지정 ${unP}장 — 보고서엔 '공간 미지정'으로 들어가요. 아래 '연결 안 됨'에서 고를 수 있어요</div>`:""}</div>`; }
+      return "";
+    };
     let n=0;
     $("#slots").className = "slots n"+keys.length;
     $("#slots").innerHTML = keys.map(k=>{ n++; const d=sd[k];
@@ -21027,7 +21053,7 @@ function render(){
         extra=`<div class="pfmap"><div class="pf-h"><span class="hint">보고서에 넣을 항목 (${on}/${C.length})</span><label class="hint"><input type="checkbox" id="pfAll" ${on===C.length?"checked":""}> 전체</label></div><div class="pf-list">${C.map(c=>`<label class="pf-c"><input type="checkbox" data-pfc="${c.id}" ${c.on?"checked":""}><span class="pf-l">${esc(c.label)}</span><b>${esc(c.value)}</b></label>`).join("")}</div><div class="hint">이름·수치는 3번 '성과 요약' 표에서 고칠 수 있어요</div></div>`; }
       if(k==="img"){ extra = `<div class="pfmap"><label>넣을 공간<select class="t" id="photoTarget"><option value="">파일 이름으로 자동</option>${S.spaces.map(x=>`<option value="${x.id}" ${PHOTO_TARGET===x.id?"selected":""}>${esc(x.name)}</option>`).join("")}</select></label><div class="hint">${S.spaces.length?"카톡 사진처럼 이름이 제각각이면 공간을 먼저 고른 뒤 넣으세요":"공간은 제안서를 넣거나 아래 '공간'에서 추가하면 고를 수 있어요"}</div></div>`; }
       const msg = SLOT_MSG[k] ? `<div class="slot-err">${esc(SLOT_MSG[k]).replace(/\n/g,"<br>")}</div>` : "";
-      return `<div class="slot ${st[k][0]}" data-slot="${k}"><div class="slot-h"><b>${n}</b> ${d.title}${d.opt?` <span class="opt">필요시</span>`:""}</div><div class="slot-f">${d.accept}</div><div class="slot-s">${esc(st[k][1])}</div><div class="slot-b"><button class="btn ${st[k][0]?"line":"grad"} sm" data-slotpick="${k}">${st[k][0]?((k==="img"||k==="docx")?"추가로 넣기":"다시 넣기"):"파일 넣기"}</button>${k==="img"?` <button class="btn line sm" data-slotfolder="img">폴더</button>`:""}</div>${extra}${msg}</div>`; }).join("");
+      return `<div class="slot ${st[k][0]} ${k===nextKey?"next":""}" data-slot="${k}">${k===nextKey?`<div class="next-tag">다음 할 일</div>`:""}<div class="slot-h"><b>${n}</b> ${d.title}${d.opt?` <span class="opt">필요시</span>`:""}</div><div class="slot-f">${d.accept}</div><div class="slot-s">${esc(st[k][1])}</div><div class="slot-b"><button class="btn ${st[k][0]?"line":"grad"} sm" data-slotpick="${k}">${st[k][0]?((k==="img"||k==="docx")?"추가로 넣기":"다시 넣기"):"파일 넣기"}</button>${k==="img"?` <button class="btn line sm" data-slotfolder="img">폴더</button>`:""}</div>${pv(k)}${extra}${msg}</div>`; }).join("");
   }
   { const parts=["01 제안서(pptx)"]; if(need.rx) parts.push("02 현장반응(docx)"); if(need.ph) parts.push("03 사진"); if(need.pf) parts.push("04 성과수치(xlsx)");
     $("#s1hint").textContent = "1번에서 켠 항목에 필요한 자료 칸만 보입니다. 칸마다 파일을 넣어 주세요";
@@ -22057,6 +22083,25 @@ $("#bSample").onclick=async()=>{
   const files = window.SAMPLE.map(f=>{ const b=atob(f.b64); const a=new Uint8Array(b.length); for(let i=0;i<b.length;i++) a[i]=b.charCodeAt(i); return new File([a], f.name, {type:f.type}); });
   await loadFiles(files);
 };
+
+// ---------- 받기 전 점검: 빠진 자료·공간 미지정·직접 쓸 칸을 알려 준다 ----------
+function preflight(){
+  const on = k => S.items.some(i=>i.on && i.key===k), w=[];
+  if(!S.name.trim()) w.push("캠페인명이 비어 있어요");
+  if(on("overview") && !S.items.find(i=>i.key==="overview").blocks.length) w.push("캠페인 개요가 비어 있어요");
+  if(on("photos") && !S.photos.length) w.push("현장 사진이 없어요");
+  const unP=S.photos.filter(p=>!p.space).length; if(on("photos") && unP) w.push(`사진 ${unP}장이 '공간 미지정'으로 들어가요`);
+  if(MODE!=="ppt" && on("reactions") && !S.reactions.length) w.push("현장 반응이 없어요");
+  const unR=S.reactions.filter(r=>!r.space).length; if(MODE!=="ppt" && on("reactions") && unR) w.push(`현장 반응 ${unR}건이 '공간 미지정'으로 들어가요`);
+  if(on("perf") && !S.perf.length) w.push("성과 수치가 없어요");
+  const ask = S.items.filter(i=>i.on && i.blocks.some(b=>b.text.includes(ASK))).map(i=>i.title);
+  if(ask.length) w.push(`'(직접 작성해 주세요)'가 남은 항목: ${ask.join(", ")}`);
+  if(!w.length) return true;
+  return confirm("받기 전에 확인해 주세요\n\n• "+w.join("\n• ")+"\n\n그래도 지금 받을까요?");
+}
+{ const w=$("#bWord").onclick, pp=$("#bPpt").onclick;
+  $("#bWord").onclick = e => preflight() ? w(e) : undefined;
+  $("#bPpt").onclick  = e => preflight() ? pp(e) : undefined; }
 
 // ---------- 시작 ----------
 (async()=>{
