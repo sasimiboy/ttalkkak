@@ -286,7 +286,7 @@ body.dragging .drop{border-color:var(--brand,#6b4de6);background:var(--brand-tin
 <body data-mode="word">
 <script>
 // ===== 버전: 고칠 때마다 0.01씩 올리고 날짜를 바꾼다 =====
-const APP_VERSION = "1.00";
+const APP_VERSION = "1.01";
 const APP_UPDATED = "2026.11.27";
 </script>
 <div class="hero">
@@ -20592,7 +20592,6 @@ const SLOTS = {};
 // ---------- 기본 데이터 ----------
 const DEFAULT_ITEMS = [
   {key:"overview", title:"캠페인 개요", mode:"text", perSpace:false},
-  {key:"ops", title:"운영 현황", mode:"both", perSpace:true, on:false},   // 자동으로 채울 자료가 없어 기본은 꺼 둔다
   {key:"perf", title:"성과 요약", mode:"text", perSpace:false},
   {key:"photos", title:"공간별 현장 사진", mode:"photo", perSpace:true},
   {key:"reactions", title:"공간별 현장 반응", mode:"text", perSpace:true},
@@ -20603,7 +20602,8 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 const ASK = "(직접 작성해 주세요)";
 const PLACEHOLDER = { issues: "■ 주요 이슈\n• "+ASK, opinion: "■ 종합 의견\n• "+ASK };   // 사람이 판단해 써야 하는 항목: 안내 문구로 시작
 function freshItems(struct){
-  const src = (struct || DEFAULT_ITEMS.map(d => ({...d, on:d.on!==false}))).filter(d => !(MODE==="ppt" && d.key==="reactions"));   // PPT에는 현장 반응 항목이 없다
+  const src = (struct || DEFAULT_ITEMS.map(d => ({...d, on:d.on!==false}))).filter(d => d.key!=="ops")   // 운영 현황 항목은 없앴다 (예전에 저장된 구성에서도 뺀다)
+    .filter(d => !(MODE==="ppt" && d.key==="reactions"));   // PPT에는 현장 반응 항목이 없다
   return src.map(d => { const ph = PLACEHOLDER[d.key]; return {id:uid(), key:d.key||"free", title:d.title, mode:d.mode, perSpace:!!d.perSpace, on:d.on!==false, blocks: ph ? [{id:uid(), text:ph, draft:true, draftText:ph}] : [], spaceBlocks:{}, hidePhotos:[], headline:"", picks:[]}; });
 }
 function emptyState(struct){
@@ -20989,7 +20989,7 @@ function tidy(){
 function spaceName(id){ const s=S.spaces.find(s=>s.id===id); return s?s.name:"연결 안 됨"; }
 // 클린샷: 파일 이름에 "클린샷 · 클린 · clean"이 있으면 운영 현황 전용, 나머지는 현장 사진
 const isClean = n => /클린|clean/i.test(n||"");
-const kindOk = (p,it) => !it ? true : it.key==="ops" ? isClean(p.name) : it.key==="photos" ? !isClean(p.name) : true;
+const kindOk = (p,it) => true;   // 운영 현황을 없애서 클린샷도 현장 사진에 함께 넣는다
 function spacePhotos(spId, it){ return S.photos.filter(p=>p.space===spId && kindOk(p,it) && !(it&&it.hidePhotos.includes(p.id))).sort((a,b)=>a.name.localeCompare(b.name,"ko")); }
 function render(){
   const IS_PPT = MODE==="ppt";
@@ -21968,7 +21968,7 @@ function sampleForTpl(mode){
   by("overview").headline="샘플 문장입니다. 장표 제목 아래 요약 문구가 들어가는 자리입니다\n굵은 둘째 줄은 이렇게 보입니다";
   by("overview").blocks=[{id:uid(),text:"■ 캠페인 배경\n• 시장: 샘플 문장입니다. 실제 보고서에서는 제안서 내용이 들어갑니다.\n• 과제: 글이 길어지면 글자가 줄어들고, 그래도 넘치면 다음 장으로 넘어갑니다."},{id:uid(),text:"■ 목적·목표\n• 총 참여: 10,000명+\n• 만족도: 90%+"}];
   by("perf").headline="목표 대비 실적 요약";
-  st.spaces.forEach(sp=>{ by("ops").spaceBlocks[sp.id]=[{id:uid(),text:"■ 운영 현황\n• 샘플 문장입니다."}]; });
+  
   by("issues").blocks=[{id:uid(),text:"■ 주요 이슈\n• 대기 시간이 길어지는 시간대가 있었습니다.\n• 안내 인력과 동선을 조정합니다."}];
   by("opinion").blocks=[{id:uid(),text:"■ 종합 의견\n• 체험 중심 운영이 효과적이었습니다."}];
   return {st, ids};
