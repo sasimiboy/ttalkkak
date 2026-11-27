@@ -20665,10 +20665,17 @@ const T = (el, tag) => Array.from(el.getElementsByTagName(tag));
 // 표는 "첫 칸: 나머지 칸" 형태로, 나머지는 문장 그대로
 function slideBody(shapes){
   const EMU = 914400;
-  const join = (ls, sep) => ls.map(l=>l.trim()).filter(Boolean).reduce((acc,l)=> !acc ? l : acc + (/[.!?。”"]$/.test(acc) ? " " : (sep||(ls.every(x=>x.length<40)?", ":" "))) + l, "");
+  // 슬라이드 안에서 줄바꿈된 문장은 띄어쓰기로 잇는다 (기호로 시작하는 줄만 따로 구분)
+  const join = (ls, sep) => ls.map(l=>l.replace(/\s+/g," ").trim()).filter(Boolean).reduce((acc,l)=> !acc ? l : acc + (/^[•\-·①-⑳▶▷■□※]/.test(l) ? " / " : (sep||" ")) + l, "");
   const list = shapes.slice().sort((a,b)=> (a.y-b.y) || (a.x-b.x));
   const used = new Set(); const out = [];
   for(const a of list){
+    // 같은 줄에 나란히 놓인 짧은 글상자들(키워드 칩 등)은 한 줄로 묶는다
+    if(!used.has(a) && !a.tbl && a.lines.length===1 && a.lines[0].length<=20){
+      const row = list.filter(o=>!used.has(o) && !o.tbl && o.lines.length===1 && o.lines[0].length<=20 && Math.abs(o.y-a.y)<0.15*EMU && Math.abs(o.size-a.size)<=200);
+      const below = list.some(o=>!used.has(o) && row.some(r=>Math.abs(o.x-r.x)<0.3*EMU && o.y>r.y && o.y-r.y<1.2*EMU && r.size>o.size));
+      if(row.length>=3 && !below){ row.sort((p,q)=>p.x-q.x).forEach(o=>used.add(o)); out.push(row.map(o=>o.lines[0].trim()).join(" · ")); continue; }
+    }
     if(used.has(a)) continue;
     if(a.tbl){
       used.add(a);
@@ -20676,17 +20683,24 @@ function slideBody(shapes){
       rest.forEach(r=>{ const cells=r.filter(Boolean); if(!cells.length) return; out.push("• " + (cells.length>1 ? cells[0].replace(/\s+/g," ")+": "+cells.slice(1).map(c=>c.replace(/\s+/g," ")).join(" / ") : cells[0])); });
       continue;
     }
-    const b = list.find(o=>o!==a && !used.has(o) && !o.tbl && Math.abs(o.x-a.x)<0.3*EMU && o.y>a.y && o.y-a.y<1.2*EMU && a.size>o.size);
+    const findBelow = (x)=> list.find(o=>o!==x && !used.has(o) && !o.tbl && Math.abs(o.x-x.x)<0.3*EMU && o.y>x.y && o.y-x.y<1.2*EMU && x.size>o.size);
+    // 작은 라벨(예: "7월 Galaxy Unpacked") 바로 아래에 '카드 제목 + 내용'이 있으면 라벨을 카드 앞에 붙인다
+    if(a.lines.length===1 && a.lines[0].length<=24){ const t=list.find(o=>o!==a && !used.has(o) && !o.tbl && Math.abs(o.x-a.x)<0.3*EMU && o.y>a.y && o.y-a.y<0.8*EMU && o.size>a.size); if(t){ used.add(a); t._label=a.lines[0].trim(); continue; } }
+    const b = findBelow(a);
     used.add(a);
+    const lab = a._label ? "["+a._label+"] " : "";
     if(b){
       used.add(b);
-      if(a.size>=2400) out.push("• " + join(b.lines) + ": " + join(a.lines));   // 큰 숫자 + 설명
-      else out.push("• " + join(a.lines) + ": " + join(b.lines));              // 카드 제목 + 내용
-    } else {
+      const isNumber = /^[\d.,%+~\s만천억명건회배x×]+$/i.test(join(a.lines));
+      if(a.size>=2400 && isNumber) out.push("• " + lab + join(b.lines) + ": " + join(a.lines));   // 큰 숫자 + 설명
+      else out.push("• " + lab + join(a.lines) + ": " + join(b.lines));                          // 카드 제목 + 내용
+    } else if(lab){ out.push("• " + lab + join(a.lines, " ")); continue; } else {
       if(a.ph && a.lines.length>1) a.lines.forEach(l=>{ if(l.trim()) out.push("• "+l.trim()); }); else out.push(join(a.lines, " "));
     }
   }
-  return out;
+  // 배지·장식 글자(NEW, HOT 등)는 빼고, 쉼표·공백을 정리한다
+  return out.map(l=>l.replace(/,\s*,+/g,",").replace(/\s{2,}/g," ").replace(/\s+([,.])/g,"$1").trim())
+            .filter(l=>l && !/^(new|hot|best|update|coming soon|\d{1,2})!?$/i.test(l) && l.replace(/[•\s]/g,"").length>1);
 }
 async function readPptx(buf){
   const zip = await JSZip.loadAsync(buf);
@@ -20712,25 +20726,23 @@ async function readPptx(buf){
   const out = {name:"", sections:{}, spaces:[]};
   // 표지: 첫 장에서 가장 큰 글씨
   if(slides[0]){ const big = slides[0].slice().sort((a,b)=>b.size-a.size)[0]; if(big) out.name = big.lines.join(" ").replace(/\s+/g," ").trim(); }
-  const KEYS = {"캠페인 배경":["배경","필요성","현황","개요","background","overview","situation"], "목적·목표":["목적","목표","objective","goal","kpi"], "핵심 컨셉":["컨셉","콘셉트","concept","big idea","아이디어","전략","strategy"], "기간·일정":["기간","일정","schedule","timeline"]};
+  // 개요로 볼 슬라이드: 제목에 이런 말이 있으면 그 슬라이드 제목 그대로 섹션을 만든다 (예: "경험마케팅 방향성")
+  const OVERVIEW = /배경|필요성|현황|개요|방향성|방향|과제|인사이트|목적|목표|역할|컨셉|콘셉트|전략|전개|확산|일정|기간|background|overview|insight|objective|goal|kpi|concept|big\s*idea|strategy|schedule|timeline/i;
   const SKIP = /운영 현황|리스크|예산|인력|목차|contents|agenda|appendix|감사합니다|thank/i;
   const fallback = [];
   slides.forEach((shapes,i)=>{
     if(i===0) return;
-    // 제목: 제목 자리표시자 → 위쪽 1인치 안의 가장 큰 글씨 → 가장 위에 있는 글
+    // 제목: 제목 자리표시자 → 위쪽 1.2인치 안의 가장 큰 글씨 → 가장 위에 있는 글
     const top = shapes.find(s=>/^(title|ctrTitle)$/.test(s.ph))
+      || shapes.filter(s=>s.hasPos && s.y<1.2*EMU && !s.tbl && OVERVIEW.test(s.lines.join(" ")) && s.lines.join("").length<=30)[0]   // 위쪽의 작은 라벨형 제목 (예: "경험마케팅 전개")
       || shapes.filter(s=>s.hasPos && s.y<1.2*EMU && !s.tbl).sort((a,b)=>b.size-a.size)[0]
       || shapes.filter(s=>!s.tbl).sort((a,b)=>(a.y-b.y)||(b.size-a.size))[0];
     if(!top) return;
     const title = top.lines.join(" ").replace(/\s+/g," ").trim();
-    // 본문: 제목을 뺀 나머지 (위치 정보가 없는 자리표시자도 포함)
-    const body = slideBody(shapes.filter(s=>s!==top && (!s.hasPos || (s.y>=0.6*EMU && s.y<7.2*EMU))));
-    const tl = title.toLowerCase();
-    if(!SKIP.test(title)){
-      for(const [sec,keys] of Object.entries(KEYS)){
-        if(!out.sections[sec] && body.length && keys.some(k=>tl.includes(k))) out.sections[sec] = body.join("\n");
-      }
-      if(body.length && fallback.length<4) fallback.push([title, body.slice(0,6).join("\n")]);
+    const body = slideBody(shapes.filter(s=>s!==top && (!s.hasPos || (s.y>=0.3*EMU && s.y<7.4*EMU))));
+    if(!SKIP.test(title) && body.length){
+      if(OVERVIEW.test(title) && Object.keys(out.sections).length<8){ let k=title, n=2; while(out.sections[k]) k=title+" ("+(n++)+")"; out.sections[k] = body.join("\n"); }
+      if(fallback.length<4) fallback.push([title, body.slice(0,6).join("\n")]);
     }
     const m = title.match(/^\s*\d+-\d+\s+(\S+)/); if(m) out.spaces.push(m[1]);
   });
