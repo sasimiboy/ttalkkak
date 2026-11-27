@@ -336,6 +336,8 @@ body.dragging .drop{border-color:var(--brand,#6b4de6);background:var(--brand-tin
         <input class="t" id="inName" placeholder="캠페인명을 입력하세요">
         <label class="f">기간</label>
         <input class="t" id="inPeriod" placeholder="예: 2026.10.09 ~ 2026.10.22">
+        <label class="f">보고 종류 (표지 둘째 줄)</label>
+        <select class="t" id="inKind"><option>오픈 보고</option><option>중간 보고</option><option>결과 보고</option><option>최종 보고</option></select>
         <div class="m-ppt"><label class="f">회사명 (장표 오른쪽 위, 비우면 안 나옴)</label><input class="t" id="inCompany" placeholder="회사명"></div>
       </div>
       <div class="card">
@@ -20992,6 +20994,7 @@ function render(){
   if(document.activeElement!==$("#inName")) $("#inName").value=S.name;
   if(document.activeElement!==$("#inPeriod")) $("#inPeriod").value=S.period;
   if(document.activeElement!==$("#inCompany")) $("#inCompany").value=S.company||"";
+  $("#inKind").value = S.kind || "오픈 보고";
   const unR=S.reactions.filter(r=>!r.space).length, unP=S.photos.filter(p=>!p.space).length;
   // 켜진 항목에 따라 필요한 자료만 보여준다 (꺼진 항목의 자료는 올리지 않아도 된다)
   const onIt = S.items.filter(i=>i.on);
@@ -21171,6 +21174,7 @@ document.addEventListener("change", e=>{
   if(t.id==="inCompany") return commit(()=>{ S.company=t.value; });
   if(t.id==="inName") return commit(()=>{ S.name=t.value; });
   if(t.id==="inPeriod") return commit(()=>{ S.period=t.value; });
+  if(t.id==="inKind") return commit(()=>{ S.kind=t.value; });
 });
 $("#bAddSpace").onclick=()=>{ const v=$("#inSpace").value.trim(); if(!v) return; $("#inSpace").value=""; commit(()=>{ S.spaces.push({id:"s_"+uid(), name:v}); relink(); }); };
 $("#bAddItem").onclick=()=>{ const v=$("#inItem").value.trim(); if(!v) return; $("#inItem").value=""; commit(()=>{ S.items.push(...freshItems([{key:"free", title:v, mode:"text", perSpace:false, on:true}])); }); };
@@ -21360,7 +21364,7 @@ async function buildWord(){
   const dateStr="'"+String(dt.getFullYear()).slice(2)+"."+p2(dt.getMonth()+1)+"."+p2(dt.getDate())+"("+HANJA[dt.getDay()]+")";
   const headLine=t=>new D.Paragraph({alignment:D.AlignmentType.CENTER, spacing:{after:0, line:WORD.line}, children:[run(t,{bold:true,size:WORD.title,underline:true})]});
   kids.push(headLine(S.name||"오픈&결과 보고서"));
-  kids.push(headLine(WORD.reportKind));
+  kids.push(headLine(S.kind||WORD.reportKind));
   kids.push(new D.Paragraph({alignment:D.AlignmentType.RIGHT, spacing:{after:WORD.gap.item, line:WORD.line}, children:[run(dateStr,{size:WORD.date})]}));
   const noB={top:{style:D.BorderStyle.NONE,size:0,color:"FFFFFF"},bottom:{style:D.BorderStyle.NONE,size:0,color:"FFFFFF"},left:{style:D.BorderStyle.NONE,size:0,color:"FFFFFF"},right:{style:D.BorderStyle.NONE,size:0,color:"FFFFFF"}};
   // 사진 가로 3장을 한 단락에 나란히 (양식과 같은 "글자처럼 취급" 방식)
@@ -21510,7 +21514,7 @@ async function buildPpt(){
   // 표지: 검은 배경, 행사명 · 보고명 · 날짜
   { const s=pptx.addSlide(); s.background={color:C.coverBg}; const cv=P.cover, name=S.name||"오픈&결과 보고서";
     s.addText(name,{x:cv.title.x,y:cv.title.y,w:cv.title.w,h:cv.title.h,fontFace:fontFor(name),fontSize:fitBox(name,cv.title.w,cv.title.h,cv.title.size,cv.title.min),color:C.white,align:cv.title.align||"center",valign:"bottom",margin:0});
-    s.addText(P.reportKind,{x:cv.kind.x,y:cv.kind.y,w:cv.kind.w,h:cv.kind.h,fontFace:P.fontHead,fontSize:cv.kind.size,color:C.white,align:cv.kind.align||"center",valign:"top",margin:0});
+    s.addText(S.kind||P.reportKind,{x:cv.kind.x,y:cv.kind.y,w:cv.kind.w,h:cv.kind.h,fontFace:P.fontHead,fontSize:cv.kind.size,color:C.white,align:cv.kind.align||"center",valign:"top",margin:0});
     s.addText(dateStr,{x:cv.date.x,y:cv.date.y,w:cv.date.w,h:cv.date.h,fontFace:P.fontSharpMed,fontSize:cv.date.size,color:C.white,align:cv.date.align||"right",valign:"middle",margin:0}); }
   // 장표 공통: 윗줄 · 왼쪽 막대 · 제목 · 오른쪽 위 회사명
   const mk=title=>{ const H=P.head, s=pptx.addSlide();
