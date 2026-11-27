@@ -286,7 +286,7 @@ body.dragging .drop{border-color:var(--brand,#6b4de6);background:var(--brand-tin
 <body data-mode="word">
 <script>
 // ===== 버전: 고칠 때마다 0.01씩 올리고 날짜를 바꾼다 =====
-const APP_VERSION = "1.01";
+const APP_VERSION = "1.02";
 const APP_UPDATED = "2026.11.27";
 </script>
 <div class="hero">
@@ -20986,6 +20986,8 @@ function tidy(){
 }
 
 // ---------- 화면 그리기 ----------
+// 화면·워드·PPT에 내보낼 공간 목록: 공간이 안 정해진 사진·반응이 있으면 '공간 미지정' 묶음을 덧붙여 빠지지 않게 한다
+function outSpaces(kind){ const extra = (kind==="rx" ? S.reactions.some(r=>!r.space) : S.photos.some(p=>!p.space)) ? [{id:null, name:"공간 미지정"}] : []; return [...S.spaces, ...extra]; }
 function spaceName(id){ const s=S.spaces.find(s=>s.id===id); return s?s.name:"연결 안 됨"; }
 // 클린샷: 파일 이름에 "클린샷 · 클린 · clean"이 있으면 운영 현황 전용, 나머지는 현장 사진
 const isClean = n => /클린|clean/i.test(n||"");
@@ -21052,9 +21054,9 @@ function render(){
     let body="";
     const showText = it.mode!=="photo", showPhoto = it.mode!=="text";
     if(it.key==="perf" && showText) body += perfTable();
-    else if(it.key==="reactions" && showText) body += S.spaces.map(sp=>`<div class="sp"><h4>${esc(sp.name)}</h4>`+(S.reactions.filter(r=>r.space===sp.id).map(r=>blockHtml(r.text,{r:r.id},true)).join("")||`<div class="empty">반응이 없습니다</div>`)+`</div>`).join("") || `<div class="empty">공간이 없습니다</div>`;
+    else if(it.key==="reactions" && showText) body += outSpaces("rx").map(sp=>`<div class="sp"><h4>${esc(sp.name)}</h4>`+(S.reactions.filter(r=>r.space===sp.id).map(r=>blockHtml(r.text,{r:r.id},true)).join("")||`<div class="empty">반응이 없습니다</div>`)+`</div>`).join("") || `<div class="empty">공간이 없습니다</div>`;
     else if(it.perSpace) {
-      body += S.spaces.map(sp=>{
+      body += outSpaces("photo").map(sp=>{
         let h=`<div class="sp"><h4>${esc(sp.name)}</h4>`;
         if(showText){ const arr=it.spaceBlocks[sp.id]||[]; h+=arr.map(b=>blockHtml(b.text,{it:it.id,sp:sp.id,b:b.id})).join("")+`<button class="btn line sm" data-addb="${it.id}" data-sp2="${sp.id}">+ 글 추가</button>`; }
         if(showPhoto) h+=photoGrid(sp.id,it);
@@ -21395,7 +21397,7 @@ async function buildWord(){
   // 사진 전용 항목: 1열 표에 공간명 행(회색) + 사진 행을 번갈아
   async function photoLabelTable(it){
     const rows=[];
-    for(const sp of S.spaces){
+    for(const sp of outSpaces("photo")){
       const ps=spacePhotos(sp.id,it).slice(0,WORD.photo.perRow*WORD.photo.maxRows);
       if(!ps.length) continue;
       const CW={size:WORD.photoTable.width, type:D.WidthType.DXA};
@@ -21420,11 +21422,11 @@ async function buildWord(){
       if(S.perf.length) kids.push(new D.Table({width:{size:cw*head.length,type:D.WidthType.DXA}, columnWidths:Array(head.length).fill(cw), rows:[new D.TableRow({tableHeader:true, children:head.map(h=>cell(h,true))}), ...S.perf.map(r=>new D.TableRow({children:[r.metric, perfVal(r)].map(v=>cell(v===""?"-":v))}))]}));
       else kids.push(P("-"));
     } else if(it.key==="reactions" && showText){
-      for(const [si,sp] of S.spaces.entries()){ kids.push(H(sp.name,2,si===0)); const rs=S.reactions.filter(r=>r.space===sp.id); if(!rs.length) kids.push(P("-")); rs.forEach(r=>kids.push(QUOTE(r.text))); }
+      for(const [si,sp] of outSpaces("rx").entries()){ kids.push(H(sp.name,2,si===0)); const rs=S.reactions.filter(r=>r.space===sp.id); if(!rs.length) kids.push(P("-")); rs.forEach(r=>kids.push(QUOTE(r.text))); }
     } else if(it.mode==="photo" && it.perSpace){
       const t=await photoLabelTable(it); kids.push(t || P("-"));
     } else if(it.perSpace){
-      for(const [si,sp] of S.spaces.entries()){ kids.push(H(sp.name,2,si===0));
+      for(const [si,sp] of outSpaces("photo").entries()){ kids.push(H(sp.name,2,si===0));
         if(showText) (it.spaceBlocks[sp.id]||[]).forEach(b=>kids.push(...textBlock(b.text)));
         if(showPhoto){ const ps=spacePhotos(sp.id,it).slice(0,WORD.photo.perRow*WORD.photo.maxRows); if(ps.length) kids.push(...await photoParas(ps, WORD.photo.w, WORD.photo.h)); }
       }
@@ -21573,7 +21575,7 @@ async function buildPpt(){
     let made=0;
     if(it.key==="perf" && showText){ perfSlides(title,takeHead()); made++; }
     else if(it.perSpace){
-      for(const sp of S.spaces){ const t=`${title} - ${sp.name}`;
+      for(const sp of outSpaces("photo")){ const t=`${title} - ${sp.name}`;
         if(showText){ const paras=(it.spaceBlocks[sp.id]||[]).flatMap(b=>toParas(b.text)); if(paras.length){ textSlides(t,paras,takeHead()); made++; } }
         if(showPhoto){ const ps=spacePhotos(sp.id,it).slice(0,P.photo.max); if(ps.length){ await photoSlide(t,ps,takeHead()); made++; } }
       }
