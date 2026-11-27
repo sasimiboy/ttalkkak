@@ -20584,7 +20584,7 @@ const SLOTS = {};
 // ---------- 기본 데이터 ----------
 const DEFAULT_ITEMS = [
   {key:"overview", title:"캠페인 개요", mode:"text", perSpace:false},
-  {key:"ops", title:"운영 현황", mode:"both", perSpace:true},
+  {key:"ops", title:"운영 현황", mode:"both", perSpace:true, on:false},   // 자동으로 채울 자료가 없어 기본은 꺼 둔다
   {key:"perf", title:"성과 요약", mode:"text", perSpace:false},
   {key:"photos", title:"공간별 현장 사진", mode:"photo", perSpace:true},
   {key:"reactions", title:"공간별 현장 반응", mode:"text", perSpace:true},
@@ -20592,9 +20592,11 @@ const DEFAULT_ITEMS = [
   {key:"opinion", title:"종합 의견 및 제언", mode:"text", perSpace:false},
 ];
 const uid = () => Math.random().toString(36).slice(2, 10);
+const ASK = "(직접 작성해 주세요)";
+const PLACEHOLDER = { issues: "■ 주요 이슈\n• "+ASK, opinion: "■ 종합 의견\n• "+ASK };   // 사람이 판단해 써야 하는 항목: 안내 문구로 시작
 function freshItems(struct){
-  const src = (struct || DEFAULT_ITEMS.map(d => ({...d, on:true}))).filter(d => !(MODE==="ppt" && d.key==="reactions"));   // PPT에는 현장 반응 항목이 없다
-  return src.map(d => ({id:uid(), key:d.key||"free", title:d.title, mode:d.mode, perSpace:!!d.perSpace, on:d.on!==false, blocks:[], spaceBlocks:{}, hidePhotos:[], headline:"", picks:[]}));
+  const src = (struct || DEFAULT_ITEMS.map(d => ({...d, on:d.on!==false}))).filter(d => !(MODE==="ppt" && d.key==="reactions"));   // PPT에는 현장 반응 항목이 없다
+  return src.map(d => { const ph = PLACEHOLDER[d.key]; return {id:uid(), key:d.key||"free", title:d.title, mode:d.mode, perSpace:!!d.perSpace, on:d.on!==false, blocks: ph ? [{id:uid(), text:ph, draft:true, draftText:ph}] : [], spaceBlocks:{}, hidePhotos:[], headline:"", picks:[]}; });
 }
 function emptyState(struct){
   return {name:"", period:"", spaces:[], items:freshItems(struct), reactions:[], photos:[], perf:[], terms:{}, proposalLoaded:false, company: MODE==="ppt" ? PPT.head.companyDefault : ""};
@@ -21107,18 +21109,18 @@ function perfDraft(){
   if(!rows.length){
     const items = S.perf.filter(r=>r.metric && perfVal(r));
     if(!items.length) return null;
-    return { issues: "■ 주요 이슈\n• 운영 중 개선이 필요했던 점: ",
-             opinion: "■ 주요 성과\n"+items.slice(0,5).map(r=>`• ${r.metric}: ${perfVal(r)}`).join("\n")+"\n■ 종합 의견\n• " };
+    return { issues: "■ 주요 이슈\n• "+ASK,
+             opinion: "■ 주요 성과\n"+items.slice(0,5).map(r=>`• ${r.metric}: ${perfVal(r)}`).join("\n")+"\n■ 종합 의견\n• "+ASK };
   }
   const line = r => `• ${r.name}: 목표 ${fmt(r.t)}${r.u} 대비 실적 ${fmt(r.a)}${r.u} (${r.pct}%)`;
   const miss = rows.filter(r=>r.pct<100).sort((a,b)=>a.pct-b.pct), hit = rows.filter(r=>r.pct>=100).sort((a,b)=>b.pct-a.pct);
   const issues = miss.length
-    ? "■ 목표 미달 지표\n"+miss.map(line).join("\n")+"\n• 원인 및 개선 방향: "
-    : "■ 목표 미달 지표\n• 모든 지표가 목표를 달성했습니다.\n• 운영 중 개선이 필요했던 점: ";
+    ? "■ 목표 미달 지표\n"+miss.map(line).join("\n")+"\n■ 원인 및 개선 방향\n• "+ASK
+    : "■ 목표 미달 지표\n• 모든 지표가 목표를 달성했습니다.\n■ 운영 중 개선이 필요했던 점\n• "+ASK;
   const avg = Math.round(rows.reduce((s,r)=>s+r.pct,0)/rows.length);
   const opinion = "■ 성과 요약\n"+`• 지표 ${rows.length}개 중 ${hit.length}개 목표 달성 (평균 달성률 ${avg}%)\n`+
     (hit.length ? "• 목표 초과 달성: "+hit.slice(0,3).map(r=>`${r.name} ${r.pct}%`).join(", ")+"\n" : "")+
-    "■ 종합 의견\n• ";
+    "■ 종합 의견\n• "+ASK;
   return {issues, opinion};
 }
 function applyPerfDraft(force){
@@ -21283,7 +21285,7 @@ $("#bManage").onclick = openManage;
 
 
 // ---------- 새로 만들기 ----------
-const hasWork = () => !!(S.name || S.proposalLoaded || S.photos.length || S.reactions.length || S.perf.length || S.items.some(i=>i.blocks.length || Object.values(i.spaceBlocks).some(a=>a.length)));
+const hasWork = () => !!(S.name || S.proposalLoaded || S.photos.length || S.reactions.length || S.perf.length || S.items.some(i=>i.blocks.some(b=>!(b.draft && b.text===b.draftText)) || Object.values(i.spaceBlocks).some(a=>a.length)));
 async function startNew(){
   const last = await DB.get("kv",K("lastStruct"));
   commit(()=>{ S = emptyState(last); });
